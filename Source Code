@@ -1,0 +1,396 @@
+import heapq
+
+from collections import Counter
+
+import webbrowser
+
+import os
+
+from typing import Dict
+
+
+# ── Node ─────────────────────────────────────────────────────
+
+class Node:
+
+    def __init__(self, ch, frequency, left=None, right=None):
+
+        self.ch = ch
+
+        self.frequency = frequency
+        
+        self.left = left
+        
+        self.right = right
+
+    def __lt__(self, other):
+
+        return self.frequency < other.frequency
+
+
+# ── Huffman Logic (Optional Backend Use) ─────────────────────
+
+def build_tree(text: str) -> Node:
+
+    frequency = Counter(text)
+    
+    heap = [Node(ch, freq) for ch, freq in frequency.items()]
+    
+    heapq.heapify(heap)
+
+    if len(heap) == 1:
+    
+        return heap[0]
+
+    while len(heap) > 1:
+    
+        left = heapq.heappop(heap)
+    
+        right = heapq.heappop(heap)
+
+        internal = Node('\0', left.frequency + right.frequency, left, right)
+    
+        heapq.heappush(heap, internal)
+
+    return heap[0]
+
+
+def generate_codes(root: Node, prefix: str = "", codes: Dict[str, str] = None) -> Dict[str, str]:
+    
+    if codes is None:
+    
+        codes = {}
+
+    if root is None:
+    
+        return codes
+
+    if root.left is None and root.right is None:
+    
+        codes[root.ch] = prefix if prefix else "0"
+    
+        return codes
+
+    generate_codes(root.left, prefix + "0", codes)
+    
+    generate_codes(root.right, prefix + "1", codes)
+
+    return codes
+
+
+def compress(text: str, codes: Dict[str, str]) -> str:
+    
+    return "".join(codes[ch] for ch in text)
+
+
+# ── HTML FILE GENERATION ─────────────────────────────────────
+
+HTML_TEMPLATE = """
+<!DOCTYPE html>
+<html>
+<head>
+<title>Huffman Compression Visualization</title>
+
+<style>
+
+body
+{
+  text-align: center;
+  font-family: Arial;
+  background: #f2f2f2;
+}
+
+input
+{
+  padding: 10px;
+  width: 300px;
+}
+
+button 
+{
+  padding: 10px;
+  cursor: pointer;
+}
+
+table 
+{
+  margin: 20px auto;
+  border-collapse: collapse;
+}
+
+td, th 
+{
+  border: 1px solid black;
+  padding: 10px;
+}
+
+/* TREE STYLING */
+
+#treeContainer 
+{
+  display: flex;
+  justify-content: center;
+  margin-top: 40px;
+}
+
+.tree 
+{
+  display: flex;
+  justify-content: center;
+}
+
+.node 
+{
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0 10px;
+}
+
+.node-box 
+{
+  border: 2px solid black;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: white;
+  font-weight: bold;
+}
+
+.children 
+{
+  display: flex;
+  justify-content: center;
+  margin-top: 10px;
+}
+</style>
+
+</head>
+
+<body>
+
+<h1>Huffman Compression Visualization</h1>
+
+<p>Enter a message:</p>
+
+<input type="text" id="inputText">
+
+<button onclick="processInput()">Encode</button>
+
+<h2>Frequency Table</h2>
+
+<table id="freqTable"></table>
+
+<h2>Huffman Codes</h2>
+
+<table id="codeTable"></table>
+
+<h3 id="encoded"></h3>
+
+<h3 id="ratio"></h3>
+
+<h2>Huffman Tree</h2>
+
+<div id="treeContainer">
+
+  <div id="tree" class="tree"></div>
+
+</div>
+
+<script>
+
+class Node
+{
+  constructor(ch, freq, left=null, right=null)
+  {
+    this.ch = ch;
+    
+    this.freq = freq;
+    
+    this.left = left;
+    
+    this.right = right;
+  }
+}
+
+function buildTree(text)
+{
+  const freq = {};
+  for(let ch of text)
+  {
+    freq[ch] = (freq[ch] || 0) + 1;
+  }
+
+  let nodes = Object.entries(freq).map(([ch,f]) => new Node(ch,f));
+
+  while(nodes.length > 1)
+  {
+    nodes.sort((a,b)=>a.freq-b.freq);
+    
+    let left = nodes.shift();
+    
+    let right = nodes.shift();
+    
+    nodes.push(new Node(null, left.freq+right.freq, left, right));
+  }
+
+  return nodes[0];
+}
+
+function generateCodes(node, code, map)
+{
+  if(!node)
+  {
+    return;
+  }
+
+  if(!node.left && !node.right)
+  {
+    map[node.ch] = code || "0";
+    
+    return;
+  }
+
+  generateCodes(node.left, code+"0", map);
+  
+  generateCodes(node.right, code+"1", map);
+}
+
+function renderTree(node)
+{
+  if(!node)
+  {
+  return "";
+  }
+
+  const isLeaf = !node.left && !node.right;
+
+  let html = `<div class="node">`;
+
+  html += `<div class="node-box">
+            ${isLeaf ? node.ch : ""} (${node.freq})
+          </div>`;
+
+  if(node.left || node.right)
+  {
+    html += `<div class="children">`;
+    
+    html += renderTree(node.left);
+    
+    html += renderTree(node.right);
+    
+    html += `</div>`;
+  }
+
+  html += `</div>`;
+
+  return html;
+}
+
+function processInput()
+{
+  const text = document.getElementById("inputText").value;
+
+  if(!text)
+  {
+  return;
+  }
+
+  const root = buildTree(text);
+
+  const codes = {};
+
+  generateCodes(root, "", codes);
+
+  // Frequency Table
+  const freq = {};
+  for(let ch of text)
+  {
+    freq[ch] = (freq[ch] || 0) + 1;
+  }
+
+  let fhtml = "<tr><th>Character</th><th>Frequency</th></tr>";
+
+  for(let ch in freq)
+  {
+    fhtml += `<tr><td>${ch}</td><td>${freq[ch]}</td></tr>`;
+  }
+  document.getElementById("freqTable").innerHTML = fhtml;
+
+  let chtml = "<tr><th>Character</th><th>Code</th></tr>";
+  for(let ch in codes)
+  {
+    chtml += `<tr><td>${ch}</td><td>${codes[ch]}</td></tr>`;
+  }
+  document.getElementById("codeTable").innerHTML = chtml;
+
+  let encoded = "";
+  for(let ch of text)
+  {
+    encoded += codes[ch];
+  }
+
+  document.getElementById("encoded").innerHTML =
+    "Encoded Message: " + encoded;
+
+  let ratio = (encoded.length / (text.length * 8)).toFixed(3);
+
+  document.getElementById("ratio").innerHTML =
+    "Compression Ratio: " + ratio;
+
+  document.getElementById("tree").innerHTML = renderTree(root);
+
+}
+
+// 👇 ADD HERE
+  document.getElementById("inputText").addEventListener("keydown", function(event) 
+  {
+  
+  if(event.key === "Enter")
+  {
+    processInput();
+  }
+});
+
+</script>
+
+</body>
+
+</html>
+"""
+
+
+def generate_html():
+
+    filename = "huffman_visualizer.html"
+
+    with open(filename, "w", encoding="utf-8") as f:
+
+        f.write(HTML_TEMPLATE)
+
+    return filename
+
+
+# ── MAIN ─────────────────────────────────────────────────────
+
+def main():
+
+    print("Launching Huffman Visualizer...")
+
+    file = generate_html()
+
+    path = os.path.abspath(file)
+
+    print("File created at:", path)
+
+    try:
+        
+        webbrowser.open("file://" + path)
+    
+    except Exception as e:
+
+        print("Error opening browser:", e)
+
+
+if __name__ == "__main__":
+
+    main()
